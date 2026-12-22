@@ -10,11 +10,11 @@ from ..config import get_settings
 
 PROVIDERS: dict[str, dict] = {
     "groq": {
-        "label": "Groq (Llama 3.3 70B)",
+        "label": "Groq (ultra-fast GPT-OSS / Qwen)",
         "base_url": "https://api.groq.com/openai/v1",
         "key": "groq_api_key",
-        "default_model": "llama-3.3-70b-versatile",
-        "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-120b"],
+        "default_model": "openai/gpt-oss-120b",
+        "models": ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
     },
     "gemini": {
         "label": "Google Gemini",
