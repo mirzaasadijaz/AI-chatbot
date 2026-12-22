@@ -1,10 +1,20 @@
-"""ChromaDB wrapper. One collection per chatbot => strict knowledge separation."""
+"""ChromaDB wrapper. One collection per chatbot => strict knowledge separation.
+
+Collections are named per embedder (`bot_<id>` for MiniLM, `bot_<id>_hash` for the fallback)
+because vectors from different models can't be mixed. When MiniLM becomes available, a bot's
+hash collection is migrated (re-embedded from the stored chunk text) on first access.
+"""
+import logging
+import threading
+
 import chromadb
 
 from ..config import get_settings
 from .embeddings import get_embedding_function
 
+log = logging.getLogger("vectorstore")
 _client = None
+_migrate_lock = threading.Lock()
 
 
 def _get_client():
@@ -14,12 +24,35 @@ def _get_client():
     return _client
 
 
+def _names(bot_id: str) -> tuple[str, str]:
+    return f"bot_{bot_id}", f"bot_{bot_id}_hash"
+
+
 def _collection(bot_id: str):
+    fn = get_embedding_function()
+    main, hashed = _names(bot_id)
+    is_hash = getattr(fn, "is_fallback", False)
+    client = _get_client()
     # Cosine distance => similarity = 1 - distance
-    return _get_client().get_or_create_collection(
-        name=f"bot_{bot_id}", embedding_function=get_embedding_function(),
-        metadata={"hnsw:space": "cosine"},
-    )
+    col = client.get_or_create_collection(name=hashed if is_hash else main, embedding_function=fn,
+                                          metadata={"hnsw:space": "cosine"})
+    if not is_hash:
+        _migrate_from_hash(client, col, hashed)
+    return col
+
+
+def _migrate_from_hash(client, col, hashed_name: str) -> None:
+    with _migrate_lock:
+        try:
+            old = client.get_collection(hashed_name)
+        except Exception:
+            return
+        data = old.get(include=["documents", "metadatas"])
+        for i in range(0, len(data["ids"]), 64):
+            col.upsert(ids=data["ids"][i:i + 64], documents=data["documents"][i:i + 64],
+                       metadatas=data["metadatas"][i:i + 64])
+        client.delete_collection(hashed_name)
+        log.info("Re-embedded %d chunks into %s with MiniLM", len(data["ids"]), col.name)
 
 
 def add_chunks(bot_id: str, doc_id: str, filename: str, chunks: list[str]) -> None:
@@ -48,11 +81,16 @@ def search(bot_id: str, query: str, k: int = 5) -> list[dict]:
 
 
 def delete_document(bot_id: str, doc_id: str) -> None:
-    _collection(bot_id).delete(where={"doc_id": doc_id})
+    for name in _names(bot_id):
+        try:
+            _get_client().get_collection(name).delete(where={"doc_id": doc_id})
+        except Exception:
+            pass
 
 
 def delete_bot(bot_id: str) -> None:
-    try:
-        _get_client().delete_collection(f"bot_{bot_id}")
-    except Exception:
-        pass
+    for name in _names(bot_id):
+        try:
+            _get_client().delete_collection(name)
+        except Exception:
+            pass

@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     max_upload_mb: int = 10
 
     # RAG
+    embedding_backend: str = "auto"   # auto = MiniLM ONNX when downloaded, hash fallback meanwhile | hash
     chunk_size: int = 900
     chunk_overlap: int = 150
     top_k: int = 5

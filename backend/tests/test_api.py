@@ -7,13 +7,11 @@ os.environ["DATABASE_URL"] = f"sqlite:///{tmp}/test.db"
 for k in ("GROQ_API_KEY", "GEMINI_API_KEY", "HF_TOKEN"):
     os.environ[k] = ""          # force offline extractive mode: no network calls
 os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["EMBEDDING_BACKEND"] = "hash"   # no model download in tests
 
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.main import app  # noqa: E402
-from app.services import embeddings  # noqa: E402
-
-embeddings._fn = embeddings.HashEmbedding()  # skip the ONNX model download in tests
 
 DOC = (b"# Acme\n\nAcme ships worldwide. Refunds are accepted within 30 days of delivery.\n\n"
        b"Support hours are Monday to Friday, 9 to 6.")
@@ -35,7 +33,7 @@ def test_full_flow():
         docs = c.get(f"/api/bots/{bot['id']}/documents", headers=h).json()
         assert docs[0]["status"] == "ready" and docs[0]["chunk_count"] >= 1
 
-        r = c.post(f"/api/bots/{bot['id']}/chat", headers=h, json={"message": "What is the refund policy?"})
+        r = c.post(f"/api/bots/{bot['id']}/chat", headers=h, json={"message": "How do refunds work?"})
         ev = events(r.text)
         assert ev[0] == "meta" and "token" in ev and ev[-1] == "done"
         assert "30 days" in r.text

@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import BASE_DIR, ROOT_DIR, get_settings
 from .database import Base, engine
 from .routers import admin, auth, bots, chat, documents, widget
+from .services.embeddings import start_model_download
 from .services.tracing import setup_langsmith
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -22,6 +23,7 @@ FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
     setup_langsmith()
+    start_model_download()  # one-time background download of the local embedding model
     yield
 
 

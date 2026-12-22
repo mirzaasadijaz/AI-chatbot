@@ -18,9 +18,11 @@ from langgraph.graph import END, START, StateGraph
 
 from ..config import get_settings
 from . import vectorstore
+from .embeddings import get_embedding_function
 from .llm import get_chat_model, resolve_provider
 
-MIN_SCORE = 0.15
+MIN_SCORE = 0.15        # for the MiniLM model
+MIN_SCORE_HASH = 0.05   # the offline hash embedder produces lower similarities
 
 DEFAULT_SYSTEM = (
     "You are {bot_name}, a friendly and precise AI assistant for a company. "
@@ -69,7 +71,8 @@ async def retrieve(state: RAGState) -> RAGState:
 
 
 async def grade(state: RAGState) -> RAGState:
-    docs = [d for d in state.get("docs", []) if d["score"] >= MIN_SCORE]
+    threshold = MIN_SCORE_HASH if getattr(get_embedding_function(), "is_fallback", False) else MIN_SCORE
+    docs = [d for d in state.get("docs", []) if d["score"] >= threshold]
     seen, sources = set(), []
     for d in docs:
         if d["doc_id"] not in seen:
