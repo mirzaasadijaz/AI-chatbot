@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     gemini_api_key: str = ""
     hf_token: str = ""
-    default_provider: str = "groq"
+    default_provider: str = "gemini"
 
     # LangSmith
     langsmith_tracing: str = "false"

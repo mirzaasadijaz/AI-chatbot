@@ -40,7 +40,7 @@ class Bot(Base):
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(String(500), default="")
     widget_key: Mapped[str] = mapped_column(String(64), unique=True, index=True, default=_widget_key)
-    provider: Mapped[str] = mapped_column(String(32), default="groq")
+    provider: Mapped[str] = mapped_column(String(32), default="gemini")
     model: Mapped[str] = mapped_column(String(120), default="")
     system_prompt: Mapped[str] = mapped_column(Text, default="")
     welcome_message: Mapped[str] = mapped_column(String(400), default="Hi! Ask me anything about our documents.")

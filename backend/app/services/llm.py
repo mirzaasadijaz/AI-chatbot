@@ -20,8 +20,8 @@ PROVIDERS: dict[str, dict] = {
         "label": "Google Gemini",
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
         "key": "gemini_api_key",
-        "default_model": "gemini-2.5-flash",
-        "models": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
+        "default_model": "gemini-3.5-flash-lite",
+        "models": ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-pro-latest"],
     },
     "huggingface": {
         "label": "Hugging Face Inference",
@@ -55,6 +55,16 @@ def resolve_provider(provider: str | None) -> str:
         if p in PROVIDERS and _key(p):
             return p
     return "offline"
+
+
+def model_candidates(provider: str, model: str = "") -> list[str]:
+    """The chosen model first, then the provider's other models as automatic fallbacks
+    (used when a model is overloaded (503), rate-limited (429) or retired (404))."""
+    cfg = PROVIDERS.get(provider)
+    if not cfg:
+        return []
+    first = model or cfg["default_model"]
+    return [first] + [m for m in [cfg["default_model"], *cfg["models"]] if m != first][:3]
 
 
 def get_chat_model(provider: str, model: str = "", temperature: float = 0.2) -> ChatOpenAI | None:

@@ -19,7 +19,7 @@ from langgraph.graph import END, START, StateGraph
 from ..config import get_settings
 from . import vectorstore
 from .embeddings import get_embedding_function
-from .llm import get_chat_model, resolve_provider
+from .llm import get_chat_model, model_candidates, resolve_provider
 
 MIN_SCORE = 0.15        # for the MiniLM model
 MIN_SCORE_HASH = 0.05   # the offline hash embedder produces lower similarities
@@ -115,17 +115,25 @@ async def generate(state: RAGState) -> RAGState:
         messages.append(HumanMessage(m["content"]) if m["role"] == "user" else AIMessage(m["content"]))
     messages.append(HumanMessage(state["question"]))
 
-    answer = ""
-    try:
-        async for chunk in llm.astream(messages):
-            if chunk.content:
-                answer += chunk.content
-                writer({"type": "token", "text": chunk.content})
-    except Exception as exc:
-        msg = f"\n\n⚠️ The AI provider returned an error ({type(exc).__name__}). Falling back to search results.\n\n"
-        fallback = msg + _offline_answer(state)
-        writer({"type": "token", "text": fallback})
-        answer += fallback
+    answer, last_error = "", None
+    for model_name in model_candidates(provider, bot.get("model", "")):
+        llm = get_chat_model(provider, model_name)
+        try:
+            async for chunk in llm.astream(messages):
+                if chunk.content:
+                    answer += chunk.content
+                    writer({"type": "token", "text": chunk.content})
+            return {"answer": answer, "provider_used": f"{provider} · {model_name}"}
+        except Exception as exc:
+            last_error = exc
+            if answer:  # failed mid-answer: keep what we have, don't restart
+                break
+            # nothing streamed yet -> silently try the next model
+
+    msg = f"\n\n⚠️ The AI provider returned an error ({type(last_error).__name__}). Showing search results instead.\n\n"
+    fallback = msg + _offline_answer(state)
+    writer({"type": "token", "text": fallback})
+    answer += fallback
     return {"answer": answer, "provider_used": provider}
 
 
