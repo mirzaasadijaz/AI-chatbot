@@ -74,11 +74,52 @@ _lock = threading.Lock()
 _download_started = False
 
 
+HF_REPO = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/"
+HF_FILES = {  # target file name in Chroma's model folder -> path in the HF repo
+    "model.onnx": "onnx/model.onnx",
+    "tokenizer.json": "tokenizer.json",
+    "config.json": "config.json",
+    "special_tokens_map.json": "special_tokens_map.json",
+    "tokenizer_config.json": "tokenizer_config.json",
+    "vocab.txt": "vocab.txt",
+}
+
+
+def _download_from_huggingface() -> None:
+    """Fetch the same MiniLM model from the Hugging Face CDN (usually much faster than
+    Chroma's default S3 bucket) straight into the folder Chroma loads it from.
+    model.onnx is written last, and every file goes to a .part file first, so a
+    half-finished download is never mistaken for a complete model."""
+    import httpx
+
+    token = get_settings().hf_token
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    MODEL_FILE.parent.mkdir(parents=True, exist_ok=True)
+    for name in sorted(HF_FILES, key=lambda n: n == "model.onnx"):
+        dest = MODEL_FILE.parent / name
+        if dest.exists():
+            continue
+        part = dest.with_suffix(dest.suffix + ".part")
+        with httpx.stream("GET", HF_REPO + HF_FILES[name], headers=headers, follow_redirects=True,
+                          timeout=httpx.Timeout(30, read=60)) as r:
+            r.raise_for_status()
+            with open(part, "wb") as f:
+                for chunk in r.iter_bytes(1 << 16):
+                    f.write(chunk)
+        part.replace(dest)
+        log.info("downloaded %s", name)
+
+
 def _download_model() -> None:
     global _onnx
     try:
         from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
+        if not MODEL_FILE.exists():
+            try:
+                _download_from_huggingface()
+            except Exception as exc:  # fall back to Chroma's own download below
+                log.warning("Hugging Face download failed (%s) – trying Chroma's mirror", exc)
         fn = DefaultEmbeddingFunction()
         fn(["warm-up"])  # downloads + extracts the model on first call
         _onnx = fn

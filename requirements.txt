@@ -16,6 +16,7 @@ bcrypt>=4.2
 
 # --- RAG: vector DB + local embeddings (ONNX MiniLM, runs on CPU) ---
 chromadb>=0.5
+tokenizers>=0.20,<1.0     # chromadb still calls Tokenizer.enable_truncation (removed in tokenizers 1.0)
 
 # --- Document parsing ---
 pypdf>=5.0
